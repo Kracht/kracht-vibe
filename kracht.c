@@ -24,10 +24,12 @@
  * the lane chosen with F1-F4 (KICK HAT OPEN CLAP), F5 = next pattern from the book (held 1 s: the lane empty), DATA = kick preset (F6 / + next,
  * - previous; + and - are VB_OCT_UP / VB_OCT_DOWN in the play row). PLAY / STOP.
  *
- * Without pads and keys (a VIBE Box): K6 a third time = TRACKS, the steps under the encoders – A the step, B the lane's
+ * Without pads and keys (a VIBE Box): K6 = TRACKS first (again: SEQ, MIDI), the steps under the encoders – A the step, B the lane's
  * value, 1-4 the four lanes on that step, DATA pressed = on / off; the FX: SHIFT + A picks one, SHIFT + B its amount,
  * SHIFT + + (or RIGHT, from a controller) held plays it (twice: latched), SHIFT + - is the fill; SHIFT + RETURN makes K1-K6 drum keys (KICK HAT OPEN CLAP, a kick accent,
  * a ghost hat) and back, - / + then repeat and fill. FOCUS: ENTER or DATA held 0.6 s.
+ * Touch (the VIBE Box's screen, the player, the plugin): a step tapped = as its pad, a lane's name = the lane, a page's
+ * name at the top = its K key; a drag in a value's column turns that encoder (the host's house layout).
  * (SDK: HARDWARE.md).
  */
 #include "vibe.h"
@@ -857,7 +859,7 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
 }
 
 /* ---- control flow -------------------------------------------------------------------------------------------- */
-enum { PG_KICK, PG_PUNCH, PG_DRUMS, PG_SIDE, PG_RUMBLE, PG_SEQ, PG_MIDI, PG_TRACKS, PG_COUNT };   /* K6 again and again: SEQ, MIDI, TRACKS */
+enum { PG_KICK, PG_PUNCH, PG_DRUMS, PG_SIDE, PG_RUMBLE, PG_SEQ, PG_MIDI, PG_TRACKS, PG_COUNT };   /* K6: TRACKS, again and again SEQ, MIDI */
 static const char *const PAGE_NAME[PG_COUNT] = { "KICK", "PUNCH", "DRUMS", "SIDE", "RUMBLE", "SEQ", "MIDI", "TRACKS" };
 static const int MAP[PG_COUNT][4] = {
   { K_TUNE, K_FROM, K_SWEEP, K_DECAY },
@@ -869,7 +871,7 @@ static const int MAP[PG_COUNT][4] = {
   { P_MMAP, P_MINCH, P_MOUTCH, P_MOUT },
   { -1, -1, -1, -1 } };                    /* TRACKS: the four lanes on the cursor's step */
 static int page, lane, preset, help, running_c, shift;
-static int tcur, k6_tracks;                           /* TRACKS: the cursor's step; K6 comes back to TRACKS when it was left there */
+static int tcur, k6_seq;                              /* TRACKS: the cursor's step; K6 comes back to SEQ when it was left there */
 /* SHIFT + RETURN: K1-K6 play the drums, as the VIBE's keys do (overdub, note repeat, quantize, MIDI out) */
 static int k_drums, kd_down[6];
 static const struct { const char *name; int lane; float vel; } KD[6] = {
@@ -1023,6 +1025,7 @@ void vibe_on_init(float sample_rate)
   vibe_request(VIBE_REQ_AUDIO_INPUT);
   vibe_play_keys(0);                                            /* SHIFT + K1-K6 are the scenes, not the host's PLAY KEYS (SDK 28) */
   vf_mode(VF_ON_HOLD);                                          /* DATA is the preset's: FOCUS with ENTER / DATA held 0.6 s */
+  vf_clicks(1);                                                 /* a click on a value edits it, on a soft key presses it (SDK 18) */
   float p[K_COUNT];
   kick_preset_apply(0, p);                                       /* EXHALE */
   for (int k = 0; k < K_COUNT; k++) vibe_param_set(k, p[k]);
@@ -1053,14 +1056,15 @@ static const char *const HELP[] = {          /* short: the overview cuts each va
   "SHIFT + K1-K6", "scene (hold 1 s: store)",
   "K1-K6/SHIFT+RET", "pages / drums",
   "SHIFT on SEQ", "quantize, lane length",
-  "K6 again", "MIDI, TRACKS",
+  "K6 / again", "steps, SEQ, MIDI",
   "TRACKS A/B/1-4", "step, val, lanes",
   "SHIFT + A / B / +", "FX, amount, play",
   "DATA PRESSED", "learn / step",
   "ENCODERS 1-4", "the page's values",
   "ENCODER A / B", "volume / release",
   "PLAY / STOP", "the sequencer",
-  "IN 1+2", "ducked by the kick" };
+  "IN 1+2", "ducked by the kick",
+  "TAP", "step, lane, page" };
 
 static int sel_param(int slot)
 {
@@ -1284,8 +1288,41 @@ static void tune_to(int note)                         /* the kick's body on this
   kick_changed();
 }
 
+/* a pad, or a step tapped: off, hit, accent, ghost, off */
+static void step_cycle(int l, int k)
+{
+  float v = pat[l][k];
+  pat[l][k] = v == 0 ? 0.8f : v == 0.8f ? 1.0f : v == 1.0f ? 0.42f : 0.0f;
+  if (!running_c && pat[l][k] > 0) queue_hit(l, pat[l][k], 0);
+}
+
+/* touch: the firmware's own zones, before FOCUS takes a click (the knob columns, y 40-282, send a plain tap as DOWN + UP
+ * when it is let go; a drag there turns the encoder and never arrives). Where draw() put them: */
+static int16_t tab_x[6];
+static int touch(const vibe_event *e)
+{
+  if (e->id != VIBE_TOUCH_DOWN || help) return 0;
+  int x = VIBE_TOUCH_X(e), y = VIBE_TOUCH_Y(e);
+  if (y < 32) {                                                  /* a page's name at the top: its K key (seamless zones, */
+    int i = -1;                                                  /* from just before a name to just before the next) */
+    for (int j = 0; j < 6; j++) if (x >= tab_x[j] - 5) i = j;
+    if (i < 0) return 0;
+    vibe_event k = { VIBE_EV_BUTTON, (uint8_t)(VB_K1 + i), 1, { 0, 0, 0 }, 0 };
+    vibe_on_event(&k); k.down = 0; vibe_on_event(&k); return 1;
+  }
+  if (shift || page == PG_MIDI || y < 118 || y >= 218) return 0;  /* (SHIFT: the FX and scenes are drawn there) */
+  int l = (y - 118) / 25;
+  if (x >= 12 && x < 66) { lane = l; return 1; }                 /* a lane's name: the lane, as F1-F4 */
+  for (int k = 0; k < 16; k++) {                                 /* a step: as its pad, and the lane with it */
+    int x0 = 70 + k * 25 + (k / 4) * 4;
+    if (x >= x0 - 2 && x < x0 + 23) { lane = l; if (page == PG_TRACKS) tcur = k; step_cycle(l, k); return 1; }
+  }
+  return 0;
+}
+
 void vibe_on_event(const vibe_event *e)
 {
+  if (e->type == VIBE_EV_TOUCH && touch(e)) { service(); return; }
   int fid, fr = vf_event(e, &fid);
   if (fr != VF_NO) { service(); return; }
   switch (e->type) {
@@ -1337,9 +1374,9 @@ void vibe_on_event(const vibe_event *e)
     if (e->id == VB_RETURN) { if (help) help = 0; else if (learn >= 0) learn = -1; else { page = PG_KICK; labels(); } return; }
     if (e->id >= VB_K1 && e->id <= VB_K6) {
       int pg = e->id - VB_K1;
-      if (pg == PG_SEQ) {                                          /* K6 again: MIDI, then TRACKS, then SEQ; from another page: */
-        pg = page == PG_SEQ ? PG_MIDI : page == PG_MIDI ? PG_TRACKS : page == PG_TRACKS ? PG_SEQ : k6_tracks ? PG_TRACKS : PG_SEQ;
-        k6_tracks = pg == PG_TRACKS;                               /* back to TRACKS, when that was the last one */
+      if (pg == PG_SEQ) {                                          /* K6: the steps first (UI guide), again: SEQ, MIDI, TRACKS; */
+        pg = page == PG_TRACKS ? PG_SEQ : page == PG_SEQ ? PG_MIDI : page == PG_MIDI ? PG_TRACKS : k6_seq ? PG_SEQ : PG_TRACKS;
+        k6_seq = pg == PG_SEQ;                                     /* from another page: back to SEQ, when that was the last one */
       }
       if (page != pg) learn = -1;
       page = pg; labels();
@@ -1364,11 +1401,7 @@ void vibe_on_event(const vibe_event *e)
   case VIBE_EV_PAD:
     if (e->id < 16 && e->down && shift) { fx_press(e->id, e->value); break; }
     if (e->id < 16 && !e->down && fx_pad[e->id]) { fx_release(e->id); break; }
-    if (e->id < 16 && e->down) {
-      float v = pat[lane][e->id];
-      pat[lane][e->id] = v == 0 ? 0.8f : v == 0.8f ? 1.0f : v == 1.0f ? 0.42f : 0.0f;
-      if (!running_c && pat[lane][e->id] > 0) queue_hit(lane, pat[lane][e->id], 0);
-    }
+    if (e->id < 16 && e->down) step_cycle(lane, e->id);
     break;
   case VIBE_EV_NOTE:
     if (e->midi[1] == VIBE_NOTE_KEYS && e->id < 128) {             /* the keys: SHIFT tunes the kick; held: note repeat */
@@ -1569,6 +1602,7 @@ void vibe_on_draw(uint16_t *fb)
     for (int i = 0; i < 6; i++) {
       int on = k_drums ? kd_down[i] : k_page(i);
       int tw = vg_text(tab[i], x, 9, VG_SMALL, on ? C_TEXT : C_MUTE, VG_LEFT);
+      tab_x[i] = (int16_t)x;                                     /* (for a tap) */
       if (on) vg_rect(x, 26, tw, 2, C_SIGNAL);
       x += tw + gap;
     } }
@@ -1639,7 +1673,7 @@ void vibe_on_draw(uint16_t *fb)
   /* the page's encoders: tiny number, name, value, a signal bar */
   for (int i = 0; i < 4; i++) {
     int p = sel_param(i);
-    int x = 14 + i * 118;
+    int x = 15 + i * 115;                                         /* the house layout's columns: x 10-470, 115 px each */
     char nb[4] = { '0', (char)('1' + i), 0, 0 };
     vg_text(nb, x, 233, VG_SMALL, C_MUTE, VG_LEFT);
     if (page == PG_TRACKS) {                                      /* the four lanes on the cursor's step */
@@ -1700,7 +1734,7 @@ void vibe_on_draw(uint16_t *fb)
   vibe_link_page(PAGE_NAME[page]);
   vf_begin();
   if (page == PG_TRACKS) { int x = 70 + tcur * 25 + (tcur / 4) * 4; vf_encoder(VE_A, x - 2, 112, 25, 4); vf_encoder(VE_B, x, 120 + lane * 25, 21, 20); }
-  for (int i = 0; i < 4; i++) vf_encoder(VE_1 + i, 14 + i * 118, 236, 104, 26);
+  for (int i = 0; i < 4; i++) vf_encoder(VE_1 + i, 12 + i * 115, 236, 111, 26);
   for (int i = 0; i < 6; i++) vf_key(VB_F1 + i, 4 + i * 80, 286, 72, 30);
   vf_end(C_SIGNAL);
 }

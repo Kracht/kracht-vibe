@@ -70,14 +70,15 @@ grid, meters), pads and four encoders per page, DAW transport, float DSP with ov
 | K3 DRUMS | hat decay · hat tone · open decay · clap decay |
 | K4 SIDE | input · sidechain · glue · volume |
 | K5 RUMBLE | rumble · tone · drive · duck |
-| K6 SEQ | tempo · swing · repeat rate · lane level · with SHIFT: quantize · strength · lane length |
-| K6 again: MIDI | map · in channel · out channel · out (off / notes / clock / both) |
+| K6 TRACKS | the steps on the encoders, see [Without pads](#without-pads) |
+| K6 again: SEQ | tempo · swing · repeat rate · lane level · with SHIFT: quantize · strength · lane length |
+| K6 a third time: MIDI | map · in channel · out channel · out (off / notes / clock / both) |
 | DATA pressed (on MIDI) | learn: the next note plays the selected lane, in and out |
-| K6 a third time: TRACKS | the steps on the encoders, see [Without pads](#without-pads) |
 | SHIFT + Enc A / B | pick an FX / its amount · SHIFT + **+** held plays it |
 | DATA held 0.6 s | FOCUS: DATA walks every value on the display |
 | Enc A / B | volume / duck release |
 | PLAY / STOP | sequencer |
+| Tap (touch screen, player, plugin) | a step = as its pad · a lane's name = the lane · a page's name = its K key · drag in a value's column = that encoder |
 
 `cheatsheet.html` has the same as a one-page sheet beside the device in the player. The [demos](https://sponde.de/kracht-vibe/) were all
 played by hand on the firmware – the moves are in [`demos/live/HOW-TO-PLAY.md`](demos/live/HOW-TO-PLAY.md).
@@ -86,7 +87,7 @@ played by hand on the firmware – the moves are in [`demos/live/HOW-TO-PLAY.md`
 
 On a box without pads and keys (the VIBE Box, the player's *Rack* view) everything stays playable but SHIFT + key (the kick's tune: KICK · encoder 1):
 
-- **TRACKS** (K6: SEQ, MIDI, TRACKS – and K6 comes back to TRACKS when you left it there): **A** = the step,
+- **TRACKS** (K6: TRACKS, SEQ, MIDI – and K6 comes back to SEQ when you left it there): **A** = the step,
   **B** = the selected lane's value (off, ghost, hit, accent), **encoders 1–4** = KICK · HAT · OPEN · CLAP on that step,
   the whole column at once. **DATA pressed** = the step on / off. F1–F4 choose the lane as always. Volume is
   on SIDE · encoder 4 meanwhile.
