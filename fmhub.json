@@ -1,0 +1,11 @@
+{
+  "what": "Hard techno drums, every one synthesised: a kick designer with seven presets from EXHALE to INDUSTRIAL, the rumble made from your kick, hats, clap, 16 steps with a pattern book, 16 performance FX, scenes, and the kick ducking whatever runs into IN 1+2. Plays without pads on the VIBE Box.",
+  "author": "S.Kracht",
+  "kinds": ["drums"],
+  "video": "https://raw.githubusercontent.com/Kracht/kracht-vibe/main/docs/kracht-in-60-seconds.mp4",
+  "play": "https://play.thefirmwarehub.com/?fw=kracht-vibe",
+  "cheat": "https://sponde.de/kracht-vibe/assets/cheatsheet.html",
+  "image": "docs/card.png",
+  "color": "#ff3d14",
+  "sounds": "none"
+}
