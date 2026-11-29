@@ -25,7 +25,7 @@ body > .kr-cheat { margin: 24px auto; }
 .kr-cheat .k.c { background: var(--kr-sig); color: #111214; }
 </style>
 <div class="kr-cheat">
-<h2>KRACHT <small>0.5.3 · hard techno drums</small></h2>
+<h2>KRACHT <small>0.6.0 · hard techno drums</small></h2>
 <p class="dim">Synthesised, not sampled: a kick designer, the techno rumble under it, hats, clap, a 16-step sequencer,
 and the kick ducking whatever you plug into IN 1+2. PLAY starts the default pattern with the EXHALE kick.</p>
 
@@ -35,7 +35,7 @@ and the kick ducking whatever you plug into IN 1+2. PLAY starts the default patt
   <tr><td><span class="k c">PUNCH</span></td><td>CLICK · DRIVE (dB, 4× oversampled) · SHAPE (Soft / Tube / Fold / Hard) · TAIL (the sub under the body)</td></tr>
   <tr><td><span class="k c">DRUMS</span></td><td>HAT DECAY · HAT TONE · OPEN DECAY · CLAP DECAY</td></tr>
   <tr><td><span class="k c">SIDE</span></td><td>INPUT (IN 1+2 into the mix) · SIDECHAIN (how deep the kick ducks it) · GLUE (master saturation) · VOLUME</td></tr>
-  <tr><td><span class="k c">RUMBLE</span></td><td>RUMBLE (level) · R TONE (low-pass 70–290 Hz) · R DRIVE · DUCK (how hard the kick pushes the rumble away)</td></tr>
+  <tr><td><span class="k c">RUMBLE</span></td><td>RUMBLE (level) · R TONE (low-pass 70–290 Hz) · R DRIVE · DUCK (how hard the kick pushes the rumble away) · <span class="k">SHIFT</span>: encoder 4 = DUCK RELEASE (in beats: how long the rumble and the input stay down)</td></tr>
   <tr><td><span class="k c">SEQ</span></td><td>TEMPO (120–170) · SWING · REPEAT (note repeat rate) · encoder 4 = LEVEL of the selected lane · <span class="k">SHIFT</span>: QUANTIZE · STRENGTH · LENGTH of the lane (1–16, polymeter)</td></tr>
   <tr><td><span class="k c">MIDI</span></td><td><b>K6 a third time</b>: MAP (KRACHT · GM · MPC · LEARN) · IN CH · OUT CH · OUT (off / notes / clock / both) · <span class="k">DATA</span> pressed: learn the lane's note · <span class="dim">in: PC 0–6 preset · CC 20–23 mute · CC 24–27 pattern</span></td></tr>
   <tr><td><span class="k c">TRACKS</span></td><td><b>K6</b> (again: SEQ, MIDI), the steps without pads – tap a step, a lane or a page on the screen too: <span class="k">A</span> step · <span class="k">B</span> the lane's value · encoders 1–4 = KICK · HAT · OPEN · CLAP on that step · <span class="k">DATA</span> pressed = on / off</td></tr>
@@ -45,9 +45,16 @@ and the kick ducking whatever you plug into IN 1+2. PLAY starts the default patt
 <table>
   <tr><td><span class="k">F1–F4</span></td><td>Lane: <b>KICK · HAT · OPEN · CLAP</b> – the pads edit this lane</td></tr>
   <tr><td><span class="k">SHIFT</span> + <span class="k">F1–F4</span></td><td><b>Mute</b> / unmute the lane – on the next bar (struck through; blinking while it waits)</td></tr>
-  <tr><td><span class="k">F5</span></td><td><b>PATTERN</b>: the next pattern of the lane's book (four, rolling, gallop, offbeat, push …), switched on the next bar – the key shows <b>&gt; name</b> while it waits. <span class="k">SHIFT</span> + <span class="k">F5</span>: the previous one. Press it several times to skip ahead. <b>Held 1 s: the lane empty</b></td></tr>
+  <tr><td><span class="k">F5</span></td><td><b>PATTERN</b>: the next pattern of the lane's book (four, rolling, gallop, offbeat, push …), switched on the next bar – the key's light blinks and the line under the encoders shows <b>&gt; name</b> while it waits. <span class="k">SHIFT</span> + <span class="k">F5</span>: the previous one. Press it several times to skip ahead. <b>Held 1 s: the lane empty</b></td></tr>
   <tr><td><span class="k">F6</span></td><td><b>PRESET</b>: next kick – EXHALE → KRACHT → PSY → HOUSE → RUMBLE → ZAP → INDUSTRIAL (stopped: you hear it)</td></tr>
-  <tr><td><span class="k">DATA</span></td><td>Kick preset, back and forth (also <span class="k">−</span> <span class="k">+</span>) · held 0.6 s: FOCUS</td></tr>
+  </table>
+
+<h3>A · B · DATA – track, sound, pattern</h3>
+<table>
+  <tr><td><span class="k">A</span></td><td>The <b>lane</b>, as F1–F4 · <span class="dim">TRACKS: the step</span></td></tr>
+  <tr><td><span class="k">B</span></td><td>The <b>kick preset</b>, back and forth (also F6, <span class="k">−</span> <span class="k">+</span>) · <span class="dim">TRACKS: the step's value</span></td></tr>
+  <tr><td><span class="k">DATA</span></td><td><b>Turn</b>: the lane's patterns, shown in white on the lane and the pads, <b>PUSH</b> blinks · <b>press</b>: taken on the next bar · 6 s untouched or another lane: dropped · held 0.6 s: FOCUS</td></tr>
+  <tr><td><span class="k">LINE</span></td><td>Under the encoders: what A, B and DATA hold right now</td></tr>
 </table>
 
 <h3>Pads · keys · transport</h3>
@@ -56,7 +63,6 @@ and the kick ducking whatever you plug into IN 1+2. PLAY starts the default patt
   <tr><td><span class="k">KEYS</span></td><td>Play live: <b>C</b> kick · <b>D E</b> clap · <b>F# G#</b> hat · <b>A#</b> open (every octave). MIDI in by the map on the MIDI page</td></tr>
   <tr><td><span class="k">SHIFT</span> + <span class="k">RETURN</span></td><td><b>K1–K6 play drums</b> – KICK · HAT · OPEN · CLAP · kick accent · ghost hat; again: the pages</td></tr>
   <tr><td><span class="k">PLAY</span></td><td>Sequencer on / off · <b>STOP</b> stops. In a DAW it follows the host's transport and tempo</td></tr>
-  <tr><td><span class="k">A · B</span></td><td>Encoder A = <b>VOLUME</b> · encoder B = <b>DUCK RELEASE</b> (in beats: how long the rumble and the input stay down)</td></tr>
   <tr><td><span class="k">HOME</span></td><td>What every control does right now · <span class="dim">held 1 s: the firmware library</span></td></tr>
   <tr><td><span class="k">SAVED</span></td><td>By itself: every value, the preset, steps with overdubs, mutes, the six scenes, MIDI settings – 1.5 s after a change and with the DAW project. Next start: where you left off</td></tr>
 </table>

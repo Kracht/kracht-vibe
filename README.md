@@ -56,8 +56,10 @@ grid, meters), pads and four encoders per page, DAW transport, float DSP with ov
 | SHIFT + pad | performance FX while the pad is held · tapped twice: latched, a third tap ends it |
 | F1–F4 | lane KICK · HAT · OPEN · CLAP |
 | SHIFT + F1–F4 | mute / unmute the lane, on the next bar |
+| Enc A | the lane, as F1–F4 |
+| Enc B | kick preset, back and forth (F6 / **+** next, **−** previous) |
+| DATA turned, then pressed | the lane's pattern from the book: turning shows it on the lane and the pads (white), pressing takes it on the next bar |
 | F5 / SHIFT + F5 | next / previous pattern from the book, on the next bar · F5 held 1 s: the lane empty |
-| DATA | kick preset, back and forth (F6 / **+** next, **−** previous) |
 | Keys | C kick · D/E clap · F#/G# hat · A# open (every octave) |
 | SHIFT + key | the kick tuned to that note (36–72 Hz) |
 | **−** while K1–K6 are drums (or LEFT from a controller) | note repeat: tap = on / off, held = only while held |
@@ -69,15 +71,15 @@ grid, meters), pads and four encoders per page, DAW transport, float DSP with ov
 | K2 PUNCH | click · drive · shape · tail |
 | K3 DRUMS | hat decay · hat tone · open decay · clap decay |
 | K4 SIDE | input · sidechain · glue · volume |
-| K5 RUMBLE | rumble · tone · drive · duck |
+| K5 RUMBLE | rumble · tone · drive · duck · with SHIFT on encoder 4: the duck's release |
 | K6 TRACKS | the steps on the encoders, see [Without pads](#without-pads) |
 | K6 again: SEQ | tempo · swing · repeat rate · lane level · with SHIFT: quantize · strength · lane length |
 | K6 a third time: MIDI | map · in channel · out channel · out (off / notes / clock / both) |
 | DATA pressed (on MIDI) | learn: the next note plays the selected lane, in and out |
 | SHIFT + Enc A / B | pick an FX / its amount · SHIFT + **+** held plays it |
 | DATA held 0.6 s | FOCUS: DATA walks every value on the display |
-| Enc A / B | volume / duck release |
 | PLAY / STOP | sequencer |
+| The line under the encoders | what A, B and DATA hold right now: lane · kick preset · pattern (on TRACKS: step · its value) |
 | Tap (touch screen, player, plugin) | a step = as its pad · a lane's name = the lane · a page's name = its K key · drag in a value's column = that encoder |
 
 `cheatsheet.html` has the same as a one-page sheet beside the device in the player. The [demos](https://sponde.de/kracht-vibe/) were all
@@ -89,15 +91,17 @@ On a box without pads and keys (the VIBE Box, the player's *Rack* view) everythi
 
 - **TRACKS** (K6: TRACKS, SEQ, MIDI – and K6 comes back to SEQ when you left it there): **A** = the step,
   **B** = the selected lane's value (off, ghost, hit, accent), **encoders 1–4** = KICK · HAT · OPEN · CLAP on that step,
-  the whole column at once. **DATA pressed** = the step on / off. F1–F4 choose the lane as always. Volume is
-  on SIDE · encoder 4 meanwhile.
+  the whole column at once. **DATA pressed** = the step on / off. F1–F4 choose the lane as always.
 - **FX**, on every page: hold SHIFT, **A** picks one of the 16, **B** its amount, **+** held plays it – pressed twice
   quickly it stays on, once more ends it. **SHIFT + −** is the fill. **−** and **+** are the two keys left of REC (`VB_OCT_DOWN` /
   `VB_OCT_UP`, on older panels OCT− / OCT+); LEFT, RIGHT and ENTER come from a controller only.
 - **Drum keys**: SHIFT + RETURN turns K1–K6 into KICK · HAT · OPEN · CLAP · kick accent · ghost hat (an orange line along
   the top, the names in the header); SHIFT + RETURN again gives the pages back. They play as the VIBE's keys do: REC
   overdubs them, **−** is the note repeat and **+** the fill meanwhile, quantize and MIDI out included. SHIFT + K1–K6 stay the scenes.
-- **DATA** = the kick preset. SHIFT + DATA is the SDK's, in every firmware: the soft keys F1–F6.
+- **A** = the lane, **B** = the kick preset (on TRACKS: the step and its value), **DATA** = the lane's pattern on every
+  page: turn to see it on the lane and the pads, press to take it on the next bar – as the SDK's UI guide has it: A the
+  track, B its sound, DATA the pattern. While you turn, the press takes the pattern (not the step on TRACKS, not learn
+  on MIDI); untouched for 6 s or another lane, it is dropped. SHIFT + DATA is the SDK's, in every firmware: the soft keys F1–F6.
 - Notes come over MIDI or from the DAW too ([MIDI](#midi)).
 
 ## Perform

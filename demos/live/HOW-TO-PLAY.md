@@ -9,7 +9,7 @@ Keys: **F1–F4** lane · **SHIFT + F1–F4** mute · **F5 / SHIFT + F5** next /
 
 ## 03 · Berghain rumble · RUMBLE · 136 BPM · a pad on IN 1
 
-- Before PLAY: F6 ×4 (RUMBLE). SIDE: input 60, sidechain 92. RUMBLE: rumble 92, tone 12, duck 92. B (release) 0.7.
+- Before PLAY: F6 ×4 (RUMBLE). SIDE: input 60, sidechain 92. RUMBLE: rumble 92, tone 12, duck 92. release 0.7 (0.6.0: SHIFT + encoder 4 on RUMBLE; the take was played with encoder B).
   DRUMS: hat decay 60, hat tone 30, clap decay 420. Hat, open hat and clap on "out" (F5). Page RUMBLE.
 - Bar 2: hat → offbeat + ghost (F2, F5)
 - Bar 3: open hat → every other · turn R tone 12 → 55 over three bars

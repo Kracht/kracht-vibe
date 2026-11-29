@@ -21,8 +21,9 @@
  *           out to a DAW track or an MPC (sample-exact), and the clock with START / STOP when KRACHT leads
  *
  * Pages (K keys): K1 KICK · K2 PUNCH · K3 DRUMS · K4 SIDE · K5 RUMBLE · K6 SEQ (again: MIDI). Pads = the 16 steps of
- * the lane chosen with F1-F4 (KICK HAT OPEN CLAP), F5 = next pattern from the book (held 1 s: the lane empty), DATA = kick preset (F6 / + next,
- * - previous; + and - are VB_OCT_UP / VB_OCT_DOWN in the play row). PLAY / STOP.
+ * the lane chosen with F1-F4 or A (KICK HAT OPEN CLAP), F5 or DATA = the lane's pattern from the book, on the next bar (F5 held
+ * 1 s: the lane empty), B = kick preset (F6 / + next, - previous; + and - are VB_OCT_UP / VB_OCT_DOWN in the play row) – A the
+ * track, B the sound, DATA the pattern, as the SDK's UI guide has it. PLAY / STOP.
  *
  * Without pads and keys (a VIBE Box): K6 = TRACKS first (again: SEQ, MIDI), the steps under the encoders – A the step, B the lane's
  * value, 1-4 the four lanes on that step, DATA pressed = on / off; the FX: SHIFT + A picks one, SHIFT + B its amount,
@@ -1046,8 +1047,9 @@ static const char *const HELP[] = {          /* short: the overview cuts each va
   "SHIFT + PADS", "16 FX, held (2x: latch)",
   "F1-F4", "lane",
   "SHIFT + F1-F4", "mute, next bar",
-  "F5 / SHIFT+F5", "patt. (1 s: clear)",
-  "DATA / F6 / - +", "kick preset",
+  "DATA turn, push / F5", "pattern, next bar",
+  "SHIFT+F5 / F5 1 s", "back / clear",
+  "B / F6 / - +", "kick preset",
   "KEYS", "C kick D/E clap",
   "SHIFT + KEY", "kick tuned to it",
   "- (K1-K6 DRUMS)", "note repeat",
@@ -1061,14 +1063,16 @@ static const char *const HELP[] = {          /* short: the overview cuts each va
   "SHIFT + A / B / +", "FX, amount, play",
   "DATA PRESSED", "learn / step",
   "ENCODERS 1-4", "the page's values",
-  "ENCODER A / B", "volume / release",
+  "ENCODER A", "lane (as F1-F4)",
+  "SHIFT on RUMBLE", "4: duck release",
   "PLAY / STOP", "the sequencer",
   "IN 1+2", "ducked by the kick",
   "TAP", "step, lane, page" };
 
 static int sel_param(int slot)
 {
-  if (page == PG_SEQ && shift) return slot == 0 ? P_QUANT : slot == 1 ? P_QSTR : slot == 2 ? P_LEN0 + lane : -1;   /* SHIFT layer */
+  if (page == PG_SEQ && shift) return slot == 0 ? P_QUANT : slot == 1 ? P_QSTR : slot == 2 ? P_LEN0 + lane : -1;   /* SHIFT layers */
+  if (page == PG_RUMBLE && shift && slot == 3) return P_RELEASE;  /* the duck's release, beside the duck (was encoder B) */
   int p = MAP[page][slot]; if (page == PG_SEQ && slot == 3) p = P_LV0 + lane; return p;
 }
 
@@ -1092,17 +1096,32 @@ static int detents(int id, float v)                      /* whole detents, an ac
   int n = (int)acc[id]; acc[id] -= (float)n;
   return n;
 }
-/* 1 = taken: DATA the preset · SHIFT + A / B the FX picked, its amount · on TRACKS A, B and 1-4 the steps */
+static int q_book[LANES]; static void queue_pattern(int l, int i);   /* (below, with the scenes) */
+/* DATA browsing: the pattern turned to, not taken yet (-1: none) – a press takes it; another lane or 6 s untouched drop it */
+static int pick = -1, pick_lane; static uint64_t pick_t;
+static int pick_now(void)
+{
+  if (pick >= 0 && (pick_lane != lane || vibe_frames() - pick_t > (uint64_t)(SR * 6))) pick = -1;
+  return pick;
+}
+/* 1 = taken – as the UI guide has it: A the lane (the track), B the kick preset (the sound), DATA the lane's pattern
+ * from the book (on the next bar, as F5) · SHIFT + A / B the FX picked, its amount · on TRACKS A the step, B its value
+ * and 1-4 the four lanes on it */
 static int encoder_box(int id, float v)
 {
-  if (id == VE_DATA) {
+  if (id == VE_DATA) {                                   /* turning browses the book, a press (VB_DATA_PUSH) takes it */
     int n = help ? 0 : detents(id, v);
-    if (n) { set_preset(preset + n); if (!running_c) queue_hit(L_KICK, 1.0f, 0); }
+    if (n) { int b = BOOK_N[lane], at = pick_now() >= 0 ? pick : q_book[lane] >= 0 ? q_book[lane] : book_at[lane];
+      pick = ((at + n) % b + b) % b; pick_lane = lane; pick_t = vibe_frames(); }
     return 1;
   }
   if (shift && id == VE_A) { fx_cur = (((fx_cur + detents(id, v)) % FX_N) + FX_N) % FX_N; return 1; }
   if (shift && id == VE_B) { fx_amt = vd_clamp(fx_amt + v * 0.05f, 0.05f, 1.0f); if (fx_held >= 0) fx_vel[fx_held] = fx_amt; return 1; }
-  if (page != PG_TRACKS) return 0;
+  if (page != PG_TRACKS) {
+    if (id == VE_A) { int n = detents(id, v); if (n) lane = ((lane + n) % LANES + LANES) % LANES; return 1; }
+    if (id == VE_B) { int n = detents(id, v); if (n) { set_preset(preset + n); if (!running_c) queue_hit(L_KICK, 1.0f, 0); } return 1; }
+    return 0;
+  }
   if (id == VE_A) tcur = (((tcur + detents(id, v)) % 16) + 16) % 16;
   else if (id == VE_B || id <= VE_4) { int l = id == VE_B ? lane : id - VE_1, n = detents(id, v); if (n) step_set(l, tcur, rung(pat[l][tcur]) + n); }
   return 1;
@@ -1111,7 +1130,7 @@ static int encoder_box(int id, float v)
 static void encoder(int id, float v)
 {
   if (encoder_box(id, v)) return;
-  int p = id == VE_A ? P_VOLUME : id == VE_B ? P_RELEASE : (id <= VE_4 ? sel_param(id) : -1);
+  int p = id <= VE_4 ? sel_param(id) : -1;
   if (p < 0) return;
   const vibe_param *d = &PARAMS[p];
   if (d->steps) {
@@ -1383,6 +1402,10 @@ void vibe_on_event(const vibe_event *e)
     }
     if (e->id == VB_OCT_DOWN || e->id == VB_OCT_UP) { set_preset(preset + (e->id == VB_OCT_UP ? 1 : -1)); if (!running_c) queue_hit(L_KICK, 1.0f, 0); }
     int use = (e->id == VB_ENTER || e->id == VB_DATA_PUSH) && !help;   /* (VF_ON_HOLD: a short press, when it is let go) */
+    if (use && e->id == VB_DATA_PUSH && pick_now() >= 0) {        /* DATA turned to a pattern: the press takes it (next bar) */
+      if (pick != book_at[lane] || q_book[lane] >= 0) queue_pattern(lane, pick);
+      pick = -1; use = 0;
+    }
     if (use && page == PG_TRACKS && !shift) step_set(lane, tcur, rung(pat[lane][tcur]) ? 0 : 2);
     if (use && page == PG_MIDI) {                    /* learn: the next note plays this lane, in and out */
       if (learn >= 0) learn = -1;
@@ -1567,16 +1590,71 @@ static void perf_line(int blink)
   if (rec_on) vg_round(14, 219, 6, 6, 3, blink ? C_SIGNAL : 0x3A1208);
   vg_text(b, 24, 217, VG_SMALL, C_SIGNAL, VG_LEFT);
 }
-/* TRACKS: the cursor over the four lanes, and under the encoders what A and B are */
+/* under the encoders what A, B and DATA are (the UI guide's three: track, sound, pattern) */
+/* fixed places, so nothing moves when a name gets longer: A x 15, B x 115, DATA x 245 (its name from 285, cut at 470) */
+static void fit(char *d, const char *s, int w, int font)
+{
+  int n = 0; while (s[n] && n < 23) { d[n] = s[n]; n++; } d[n] = 0;
+  while (n > 0 && vg_text_width(d, font) > w) d[--n] = 0;
+}
+static void abd_line(int blink)
+{
+  const int y = 263;
+  char nm[24];
+  int pk = pick_now(), w = q_book[lane] >= 0;
+  vg_text("A", 15, y, VG_SMALL, C_MUTE, VG_LEFT);
+  vg_text("B", 115, y, VG_SMALL, C_MUTE, VG_LEFT);
+  if (page == PG_TRACKS) {                                       /* TRACKS: A the step, B its value on the lane */
+    char b[24], nb[8]; char *e = cat(b, "STEP "); cat(e, vg_itoa(tcur + 1, nb));
+    vg_text(b, 30, y, VG_SMALL, C_DIM, VG_LEFT);
+    e = cat(b, LANE_NAME[lane]); e = cat(e, " "); cat(e, LADDER_NAME[rung(pat[lane][tcur])]);
+    vg_text(b, 130, y, VG_SMALL, C_DIM, VG_LEFT);
+  } else {
+    vg_text(LANE_NAME[lane], 30, y, VG_SMALL, C_DIM, VG_LEFT);
+    vg_text(PRESET_NAMES[preset], 130, y, VG_SMALL, C_DIM, VG_LEFT);
+  }
+  vg_text("DATA", 245, y, VG_SMALL, C_MUTE, VG_LEFT);
+  if (pk >= 0) {                                                 /* browsing: the name in white, PUSH blinking at the end */
+    fit(nm, BOOK[lane][pk].name, 140, VG_SMALL);
+    vg_text(nm, 285, y, VG_SMALL, C_TEXT, VG_LEFT);
+    vg_text("PUSH", 470, y, VG_SMALL, blink ? C_SIGNAL : C_MUTE, VG_RIGHT);
+  } else {                                                       /* waiting for the bar: in signal, as F5's light */
+    fit(nm, BOOK[lane][w ? q_book[lane] : book_at[lane]].name, 185, VG_SMALL);
+    vg_text(nm, 285, y, VG_SMALL, w ? C_SIGNAL : C_DIM, VG_LEFT);
+  }
+}
+/* TRACKS: the cursor over the four lanes (what A and B are: abd_line) */
 static void tracks_cursor(void)
 {
   int x = 70 + tcur * 25 + (tcur / 4) * 4;
   vg_frame(x - 2, 115, 25, 103, 1, C_TEXT);
   vg_frame(x - 2, 118 + lane * 25, 25, 24, 2, C_TEXT);           /* B's: the selected lane's */
-  char b[40], *e, nb[8];
-  e = cat(b, "A  STEP "); e = cat(e, vg_itoa(tcur + 1, nb));
-  e = cat(e, "   B  "); e = cat(e, LANE_NAME[lane]); e = cat(e, " "); cat(e, LADDER_NAME[rung(pat[lane][tcur])]);
-  vg_text(b, 240, 263, VG_SMALL, C_DIM, VG_CENTER);
+}
+
+/* where the encoders stand (SDK 29): a remote's knobs beside the display (the VIBE's iPad page) turn along. Said every
+ * frame, as encoder_box() and the bars below read them: 1-4 the page's values (on TRACKS the four lanes' rungs), A the
+ * lane / the step / the FX, B the preset / the step's rung / the FX amount, DATA the lane's pattern in the book. */
+static void rings(void)
+{
+  for (int i = 0; i < 4; i++) {
+    if (page == PG_TRACKS) { vibe_led_ring(VE_1 + i, rung(pat[i][tcur]) / 3.0f, 0); continue; }
+    int p = sel_param(i);
+    if (p < 0) continue;
+    const vibe_param *d = &PARAMS[p];
+    vibe_led_ring(VE_1 + i, vd_clamp((P(p) - d->min) / (d->max - d->min), 0, 1), d->min < 0 && d->max > 0);
+  }
+  if (shift) {
+    vibe_led_ring(VE_A, FX_N > 1 ? (float)fx_cur / (FX_N - 1) : 0, 0);
+    vibe_led_ring(VE_B, (fx_amt - 0.05f) / 0.95f, 0);
+  } else if (page == PG_TRACKS) {
+    vibe_led_ring(VE_A, tcur / 15.0f, 0);
+    vibe_led_ring(VE_B, rung(pat[lane][tcur]) / 3.0f, 0);
+  } else {
+    vibe_led_ring(VE_A, (float)lane / (LANES - 1), 0);
+    vibe_led_ring(VE_B, NKP > 1 ? (float)preset / (NKP - 1) : 0, 0);
+  }
+  int at = pick_now() >= 0 ? pick : q_book[lane] >= 0 ? q_book[lane] : book_at[lane];
+  vibe_led_ring(VE_DATA, BOOK_N[lane] > 1 ? (float)at / (BOOK_N[lane] - 1) : 0, 0);
 }
 
 void vibe_on_draw(uint16_t *fb)
@@ -1642,6 +1720,7 @@ void vibe_on_draw(uint16_t *fb)
   int32_t sp = running_c || host ? step_pub : -1;
   int lstep[LANES]; for (int l = 0; l < LANES; l++) lstep[l] = sp >= 0 ? (int)(sp % (PI_(P_LEN0 + l) + 1)) : -1;
   int blink = (int)(vibe_frames() / (uint64_t)(SR * 0.18f)) & 1;
+  int pk = pick_now();
   if (shift) fx_panel();
   else if (page == PG_MIDI) midi_panel(blink);
   else for (int l = 0; l < LANES; l++) {
@@ -1651,14 +1730,17 @@ void vibe_on_draw(uint16_t *fb)
     vg_text(LANE_NAME[l], 22, y + 2, VG_BOLD, mu ? C_EDGEHI : l == lane ? C_TEXT : C_MUTE, VG_LEFT);
     if ((mu && !wait) || (wait && blink)) vg_rect(20, y + 9, 40, 2, C_SIGNAL);   /* struck through: muted (blinking: on the next bar) */
     int len = PI_(P_LEN0 + l) + 1, st = lstep[l];
+    int prev = l == lane && pk >= 0;                              /* DATA browsing: the lane shows the pattern turned to, in white */
+    if (prev) vg_frame(68, y - 2, 412, 24, 1, C_TEXT);
     for (int k = 0; k < 16; k++) {
-      float v = pat[l][k]; int maybe = v < 0; if (maybe) v = -v;
+      float v = prev ? book_val[l][pk][k] : pat[l][k]; int maybe = v < 0; if (maybe) v = -v;
       int x = 70 + k * 25 + (k / 4) * 4;
       if (k >= len) { vg_frame(x, y, 21, 20, 1, C_RAISED); continue; }   /* past the lane's length */
       vg_round(x, y, 21, 20, 3, k == st ? C_EDGEHI : C_RAISED);
       if (v > 0) {
-        uint32_t c = mu ? (v >= 0.6f ? 0x4A1A0C : 0x2E120A) : v >= 0.95f ? C_SIGNAL : v >= 0.6f ? 0xC22E10 : 0x6E2010;
-        if (maybe) { vg_frame(x + 3, y + 3, 15, 14, 2, C_SIGNAL); }
+        uint32_t c = prev ? (v >= 0.95f ? 0xF2ECE6 : v >= 0.6f ? 0xA8A09A : 0x5A5450)
+                   : mu ? (v >= 0.6f ? 0x4A1A0C : 0x2E120A) : v >= 0.95f ? C_SIGNAL : v >= 0.6f ? 0xC22E10 : 0x6E2010;
+        if (maybe) { vg_frame(x + 3, y + 3, 15, 14, 2, prev ? 0xF2ECE6 : C_SIGNAL); }
         else vg_round(x + 2, y + 2, 17, 16, 2, c);
       }
       if (k == st) vg_rect(x + 3, y - 3, 15, 2, C_TEXT);
@@ -1667,6 +1749,7 @@ void vibe_on_draw(uint16_t *fb)
   }
   if (shift) scene_line(blink);
   else if (page != PG_MIDI) { perf_line(blink); if (page == PG_TRACKS) tracks_cursor(); }
+  if (!shift) abd_line(blink);
   cross(6, 228, C_SIGNAL); cross(473, 228, C_SIGNAL);
   vg_rect(0, 228, 480, 1, C_EDGE);
 
@@ -1700,23 +1783,21 @@ void vibe_on_draw(uint16_t *fb)
     vg_rect(x + 24, 279, 32, 3, on ? C_SIGNAL : 0x3A1208);
     vg_round(x + 4, 286, 72, 30, 4, C_EDGE);
     vg_round(x + 5, 287, 70, 28, 3, on ? C_RAISED : C_PANEL);
-    if (i == 4) {                                               /* PATTERN shows the book's name */
-      int w = q_book[lane] >= 0;
-      char nm[14]; const char *u = BOOK[lane][w ? q_book[lane] : book_at[lane]].name; int j = 0, o = 0;
-      if (f5_lane >= 0 && vibe_frames() - f5_t > (uint64_t)(SR * 0.3f)) { u = f5_held() ? "let go" : "hold 1 s"; w = f5_held(); }
-      else if (w) { nm[0] = '>'; nm[1] = ' '; o = 2; }
-      while (u[j] && j + o < 11) { nm[j + o] = u[j]; j++; } nm[j + o] = 0;
-      if (w) vg_rect(x + 24, 279, 32, 3, blink ? C_SIGNAL : 0x3A1208);   /* waiting for the bar */
-      vg_text(nm, x + 40, 290, VG_SMALL, w ? C_SIGNAL : C_TEXT, VG_CENTER);
-      vg_text(f5_lane >= 0 && vibe_frames() - f5_t > (uint64_t)(SR * 0.3f) ? "CLEAR" : "PATTERN", x + 40, 302, VG_SMALL, C_MUTE, VG_CENTER);
+    if (i == 4) {                                               /* PATTERN: one word as the others (the name: abd_line) */
+      int w = q_book[lane] >= 0, hold = f5_lane >= 0 && vibe_frames() - f5_t > (uint64_t)(SR * 0.3f);
+      const char *u = hold ? (f5_held() ? "LET GO" : "HOLD 1 S") : "PATTERN";
+      if (hold) w = f5_held();
+      if (w) vg_rect(x + 24, 279, 32, 3, blink ? C_SIGNAL : 0x3A1208);   /* waiting for the bar (or: let go to clear) */
+      int f = vg_text_width(u, VG_BOLD) <= 66 ? VG_BOLD : VG_SMALL;
+      vg_text(u, x + 40, f == VG_BOLD ? 294 : 296, f, w ? C_SIGNAL : C_DIM, VG_CENTER);
     } else vg_text(F[i], x + 40, 294, VG_BOLD, on ? C_TEXT : C_DIM, VG_CENTER);
   }
   /* the pads: the lane's steps in signal, the playhead white */
   for (int k = 0; k < 16; k++) {                               /* (SHIFT: the FX, a row a shade) */
-    float v = pat[lane][k]; if (v < 0) v = -v * 0.5f;
+    float v = pk >= 0 ? book_val[lane][pk][k] : pat[lane][k]; if (v < 0) v = -v * 0.5f;
     int on = k == lstep[lane];
     if (k > PI_(P_LEN0 + lane)) v = 0;
-    uint32_t col = on ? 0xFFFFFF : C_SIGNAL;
+    uint32_t col = on ? 0xFFFFFF : pk >= 0 ? 0xFFF0E0 : C_SIGNAL;   /* (browsing: the pattern turned to, white) */
     float lvl = on ? 0.6f : v;
     if (shift) { col = fx_on[k] ? C_HOT : C_SIGNAL; lvl = fx_on[k] ? 1.0f : (k / 4) & 1 ? 0.22f : 0.1f; }
     uint32_t key = ((uint32_t)(lvl * 200.0f) << 24) ^ col;
@@ -1732,6 +1813,7 @@ void vibe_on_draw(uint16_t *fb)
     if (r != led_rec) { vibe_led_button(VB_REC, 0xFF3D14, r == 2 ? 1.0f : r ? 0.35f : 0.0f); led_rec = r; }
     if (nr != led_nr) { vibe_led_button(VB_LEFT, 0xFF3D14, nr ? 1.0f : 0.0f); led_nr = nr; } }
   vibe_link_page(PAGE_NAME[page]);
+  rings();
   vf_begin();
   if (page == PG_TRACKS) { int x = 70 + tcur * 25 + (tcur / 4) * 4; vf_encoder(VE_A, x - 2, 112, 25, 4); vf_encoder(VE_B, x, 120 + lane * 25, 21, 20); }
   for (int i = 0; i < 4; i++) vf_encoder(VE_1 + i, 12 + i * 115, 236, 111, 26);

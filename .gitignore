@@ -8,3 +8,4 @@ demos/live/*
 compile_flags.txt
 site/tools/
 site/
+.claude/settings.local.json
