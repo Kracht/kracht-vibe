@@ -88,10 +88,12 @@ static void kick_preset_apply(int i, float *p)
 {
   for (int k = 0; k < K_COUNT; k++) p[k] = KICK_SPECS[k].def;
   if (i == 0) exhale_extra(p);
+  if (i == 1) { p[K_DRIVE] = 14; p[K_FOCUS] = 450; p[K_EMPH] = 5.5f; p[K_WAVE] = 0.12f; p[K_ZAP] = 0.1f; p[K_CLICK] = 0.375f; p[K_CTONE] = 3250; }   /* 0.6.1: mids a small speaker can play */
   for (int j = 0; j < 12 && KICK_PRESETS[i].k[j] != KP_END; j++) p[KICK_PRESETS[i].k[j]] = KICK_PRESETS[i].v[j];
   if (i == 2) { p[K_PHASE] = 0.8f; p[K_FADE] = 6; p[K_CDEC] = 2; p[K_CTYPE] = 0.6f; p[K_DRIVE] = 3; p[K_EMPH] = 0; p[K_LOWCUT] = 30; }
   if (i == 3) { p[K_CTONE] = 2500; p[K_CDEC] = 3; p[K_CTYPE] = 0.2f; }
-  if (i == 4) { p[K_CURVE] = 0.2f; p[K_HOLD] = 10; p[K_WALL] = 0.4f; p[K_TIN] = 40; p[K_LOWCUT] = 28; p[K_CLICK] = 0.2f; }
+  if (i == 4) { p[K_CURVE] = 0.2f; p[K_HOLD] = 10; p[K_WALL] = 0.4f; p[K_TIN] = 40; p[K_LOWCUT] = 28; p[K_CLICK] = 0.25f;
+                p[K_DRIVE] = 18; p[K_FOCUS] = 280; p[K_POST] = 7500; p[K_WAVE] = 0.275f; }
   if (i == 5) { p[K_CURVE] = 0.3f; p[K_WALL] = 0.5f; p[K_CTONE] = 6000; p[K_CDEC] = 2; p[K_TDEC] = 300; p[K_EMPH] = 12; p[K_POST] = 9000; }
   if (i == 6) { p[K_CLICK] = 0.2f; }
 }

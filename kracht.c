@@ -233,16 +233,18 @@ typedef struct {
   int phase, slot, n, need, L, len, c, i;
   uint32_t seed, ver;
   double k, y; dbq lp, hp;
-  float peak;
+  float peak, bpm, duck, rel, tone;
+  double rc, rs;                                               /* the hall's turn: cos, sin */
   const float *kick;
   fft_job f;
 } rumble_job;
 static rumble_job RJ;
+static float bake_bpm(void);
 
 static void rj_begin(int slot, const float *kick, int n, uint32_t ver)
 {
   rumble_job *r = &RJ;
-  r->slot = slot; r->kick = kick; r->ver = ver;
+  r->slot = slot; r->kick = kick; r->ver = ver; r->bpm = bake_bpm(); r->duck = P(P_DUCK); r->rel = P(P_RELEASE); r->tone = P(P_RTONE);
   r->need = n + (int)(2.6f * SR); r->L = 1 << 12;
   while (r->L < r->need && r->L < FFT_MAX) r->L <<= 1;
   if (n > r->L - (int)(2.6f * SR)) n = r->L - (int)(2.6f * SR);
@@ -254,6 +256,74 @@ static void rj_begin(int slot, const float *kick, int n, uint32_t ver)
     dbq_set(&r->lp, BQ_LP, 320, SR, 0.7, 0); dbq_set(&r->hp, BQ_HP, 32, SR, 0.7, 0);
     r->phase = 1;
   } else r->phase = 4;
+}
+
+/* The rumble against its own kick. Hits on the beat make kick and rumble trains that only live on the beat's harmonics
+   (m · bpm/60 Hz): there the kick is K_m and the rumble K_m · H_m (H: the hall), and the duck multiplies the rumble by a
+   gain that repeats every beat (coefficients G_j). A noise hall's phase on those harmonics is chance – on EXHALE's 47 Hz at
+   150 bpm the rumble stood against the kick and took bass away. So the hall is turned by the one angle that makes the
+   cross term of kick and ducked rumble (below 200 Hz) largest: sum over m of conj(K_m) · (G * R')_m, R' = R turned. */
+#define TURN_M 96
+#define TURN_J 24
+static void rj_turn(rumble_job *r)
+{
+  int L = r->L;
+  double T = 60.0 / (r->bpm > 1.0f ? r->bpm : 150.0f), fh = 1.0 / T;
+  int M = (int)(200.0 / fh); if (M > TURN_M) M = TURN_M;
+  static double Kr[TURN_M + 1], Ki[TURN_M + 1], Rr[TURN_M + 1], Ri[TURN_M + 1];
+  for (int m = 0; m <= M; m++) {
+    int k = (int)(m * fh * L / SR + 0.5);
+    Kr[m] = Ki[m] = Rr[m] = Ri[m] = 0;
+    if (m == 0 || k >= L / 2) continue;
+    double kr = re[k], ki = im[k];                                  /* the kick (whole): a real signal, re/im is its spectrum */
+    double hr = Hre[k], hi = Him[k], gr = Hre[L - k], gi = -Him[L - k];   /* H(k) and conj(H(L-k)) */
+    double mr = ((hr + gr) + (hi - gi)) * 0.25, mi = ((hi + gi) - (hr - gr)) * 0.25;   /* (left + right) / 2 */
+    /* and the two live low-passes at TONE (70 + 220 · tone Hz, Q 0.6, as bq_set): they turn the phase there by tens of degrees */
+    double w = D_TAU * m * fh / SR, cw = d_cos(w);
+    double wc = D_TAU * (70.0 + 220.0 * r->tone) / SR, c = d_cos(wc), sa = d_sin(wc) / 1.2, b0 = (1 - c) / 2 / (1 + sa), b1 = 2 * b0;
+    double a1 = -2 * c / (1 + sa), a2 = (1 - sa) / (1 + sa);
+    double z1r = cw, z1i = -d_sin(w), z2r = cw * cw - z1i * z1i, z2i = 2 * cw * z1i;   /* e^-iw, e^-2iw */
+    double nr = b0 + b1 * z1r + b0 * z2r, ni = b1 * z1i + b0 * z2i, dr = 1 + a1 * z1r + a2 * z2r, di = a1 * z1i + a2 * z2i;
+    double dd = dr * dr + di * di, fr = (nr * dr + ni * di) / dd, fi = (ni * dr - nr * di) / dd;
+    double f2r = fr * fr - fi * fi, f2i = 2 * fr * fi;                 /* both low-passes */
+    double hr2 = mr * f2r - mi * f2i, hi2 = mr * f2i + mi * f2r;
+    Rr[m] = kr * hr2 - ki * hi2; Ri[m] = kr * hi2 + ki * hr2;         /* the rumble: made from the whole kick, never choked */
+  }
+  /* the kick as it plays: the next hit chokes it, so only one beat of it counts (decimated by 8: the harmonics are low) */
+  int nb = (int)(T * SR); if (nb > r->n) nb = r->n;
+  for (int m = 1; m <= M; m++) {
+    double w = D_TAU * m * fh * 8.0 / SR, cw = d_cos(w), sw = d_sin(w), pr = 1, pi = 0, sr = 0, si = 0;
+    for (int i = 0; i + 8 <= nb; i += 8) {
+      const float *x = r->kick + i;
+      double v = (x[0] + x[1] + x[2] + x[3] + x[4] + x[5] + x[6] + x[7]) * 0.125;
+      sr += v * pr; si -= v * pi;                                   /* sum x e^(-i w n) */
+      double t = pr * cw - pi * sw; pi = pr * sw + pi * cw; pr = t;
+    }
+    Kr[m] = sr; Ki[m] = si;
+  }
+  /* the duck over one beat: g(t) = 1 - D e^(-a t), a from RELEASE (-40 dB at the release time) */
+  double D = r->duck, rel = r->rel * T; if (rel < 64.0 / SR) rel = 64.0 / SR;
+  double a = 4.6 / rel, e = (1.0 - d_exp(-a * T)) / T;
+  double Gr[2 * TURN_J + 1], Gi[2 * TURN_J + 1];
+  for (int j = -TURN_J; j <= TURN_J; j++) {
+    double w = D_TAU * j / T, den = a * a + w * w;                  /* -D e / (a + i w) */
+    Gr[j + TURN_J] = -D * e * a / den + (j == 0 ? 1.0 : 0.0); Gi[j + TURN_J] = D * e * w / den;
+  }
+  double Ur = 0, Ui = 0, Vr = 0, Vi = 0;                           /* U: from the positive harmonics, V: the negative */
+  for (int m = -M; m <= M; m++) {
+    double km_r = Kr[m < 0 ? -m : m], km_i = m < 0 ? Ki[-m] : -Ki[m];   /* conj(K_m), K_-m = conj(K_m) */
+    if (km_r == 0 && km_i == 0) continue;
+    for (int n = -M; n <= M; n++) {
+      int j = m - n; if (n == 0 || j < -TURN_J || j > TURN_J) continue;
+      double rr = Rr[n < 0 ? -n : n], ri = n < 0 ? -Ri[-n] : Ri[n];
+      double gr = Gr[j + TURN_J], gi = Gi[j + TURN_J];
+      double pr = gr * rr - gi * ri, pi = gr * ri + gi * rr;      /* G_j R_n */
+      double xr = km_r * pr - km_i * pi, xi = km_r * pi + km_i * pr;
+      if (n > 0) { Ur += xr; Ui += xi; } else { Vr += xr; Vi += xi; }
+    }
+  }
+  double c = Ur + Vr, sn = Vi - Ui, n2 = d_sqrt(c * c + sn * sn);   /* cross(angle) = cos · Re(U+V) + sin · Im(V-U) */
+  if (n2 > 0) { r->rc = c / n2; r->rs = sn / n2; } else { r->rc = 1; r->rs = 0; }
 }
 
 static int rj_step(long budget)
@@ -290,10 +360,12 @@ static int rj_step(long budget)
       for (; r->i < L && budget > 0; r->i++, budget--) { re[r->i] = r->i < r->n ? r->kick[r->i] : 0.0f; im[r->i] = 0.0f; }
       if (r->i >= L) { fft_begin(&r->f, (uint32_t)L, 0); r->phase = 5; }
       break;
-    case 5: if (fft_step(&r->f, &budget)) { r->phase = 6; r->i = 0; } break;
+    case 5: if (fft_step(&r->f, &budget)) { rj_turn(r); r->phase = 6; r->i = 0; } break;
     case 6:                                                      /* Y = K * H: real part = kick*irL, imag = kick*irR */
       for (; r->i < L && budget > 0; r->i++, budget--) {
-        float a = re[r->i], b = im[r->i], c = Hre[r->i], d = Him[r->i];
+        float a = re[r->i], b = im[r->i], c0 = Hre[r->i], d0 = Him[r->i];
+        float sn = r->i < L / 2 ? (float)r->rs : r->i > L / 2 ? -(float)r->rs : 0.0f, cs = r->i == 0 || r->i == L / 2 ? 1.0f : (float)r->rc;
+        float c = c0 * cs - d0 * sn, d = c0 * sn + d0 * cs;           /* H turned: +angle below L/2, -angle above (both channels stay real) */
         re[r->i] = a * c - b * d; im[r->i] = a * d + b * c;
       }
       if (r->i >= L) { fft_begin(&r->f, (uint32_t)L, 1); r->phase = 7; }
@@ -722,7 +794,7 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
 
   float lv[LANES] = { P(P_LV0), P(P_LV1), P(P_LV2), P(P_LV3) };
   for (int i = 0; i < LANES; i++) lv[i] *= lv[i];
-  float rlev = P(P_RLEVEL); rlev = rlev * rlev * 1.6f;
+  float rlev = P(P_RLEVEL); rlev = 3.4f * rlev * vd_sqrt(rlev);        /* 0.6 (the default) = what 1.0 was before 0.6.1 */
   float tf = 70.0f + P(P_RTONE) * 220.0f;
   if (tf != rlp_f) {                                             /* coefficients only, the state stays */
     bq a = rlp1, b = rlp2; bq_set(&rlp1, 0, tf, 0.6f); bq_set(&rlp2, 0, tf, 0.6f);
@@ -927,6 +999,14 @@ static int kr_slot = -1, kr_os, kick_final = 1, rj_on;
 static uint32_t kr_ver;
 static uint64_t last_work;
 
+static float rmb_bpm, seen_bpm, rmb_duck, rmb_rel, rmb_tone, seen_dr;   /* what the live rumble was turned for / last seen */
+static uint64_t bpm_moved;
+static float bake_bpm(void)                         /* the tempo the hits come at: the host's while it plays, else our own */
+{
+  const vibe_transport_info *t = vibe_transport();
+  return t->has && t->playing && t->bpm > 0.0f ? t->bpm : P(P_TEMPO);
+}
+
 static void service(void)
 {
   uint64_t now = vibe_frames();
@@ -953,7 +1033,7 @@ static void service(void)
       rmb_len_pub[RJ.slot] = rmb_len_c[RJ.slot];
       VIBE_RELEASE();
       cur_rmb = RJ.slot;
-      rmb_ver = RJ.ver;
+      rmb_ver = RJ.ver; rmb_bpm = RJ.bpm; rmb_duck = RJ.duck; rmb_rel = RJ.rel; rmb_tone = RJ.tone;
       rj_on = 0;
     }
     return;
@@ -970,7 +1050,13 @@ static void service(void)
     }
     return;
   }
-  if (kick_final && rmb_ver != kick_done && now - last_kick_change > (uint64_t)(SR * 0.55f)) {
+  float b = bake_bpm();
+  float dr = P(P_DUCK) * 7.0f + P(P_RELEASE) + P(P_RTONE) * 53.0f;
+  if (b != seen_bpm || dr != seen_dr) { seen_bpm = b; seen_dr = dr; bpm_moved = now; }
+  int bpm_off = (vd_absf(b - rmb_bpm) > 0.01f * rmb_bpm || vd_absf(P(P_DUCK) - rmb_duck) > 0.03f || vd_absf(P(P_RELEASE) - rmb_rel) > 0.03f
+                 || vd_absf(P(P_RTONE) - rmb_tone) > 0.03f)
+                && now - bpm_moved > (uint64_t)(SR * 0.55f);      /* a new tempo, duck or release: the turn again */
+  if (kick_final && (rmb_ver != kick_done || bpm_off) && now - last_kick_change > (uint64_t)(SR * 0.55f)) {
     int s = free_slot(cur_rmb, rmb_busy);
     if (s >= 0 && cur_kick >= 0) { rj_begin(s, kick_buf[cur_kick], kick_len_c[cur_kick], kick_done); rj_on = 1; }
   }
@@ -1037,7 +1123,7 @@ void vibe_on_init(float sample_rate)
   for (int i = 0; i < K_COUNT; i++) kp[i] = P(i);
   kick_len_c[0] = render_kick(kp, SR, kick_buf[0]); kick_len_pub[0] = kick_len_c[0];
   make_rumble(0, kick_buf[0], kick_len_c[0]); rmb_len_pub[0] = rmb_len_c[0];
-  cur_kick = 0; cur_rmb = 0; kick_done = kick_ver; rmb_ver = kick_ver;
+  cur_kick = 0; cur_rmb = 0; kick_done = kick_ver; rmb_ver = kick_ver; rmb_bpm = RJ.bpm; rmb_duck = RJ.duck; rmb_rel = RJ.rel; rmb_tone = RJ.tone;
   picture(0);
   labels();
 }

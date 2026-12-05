@@ -30,10 +30,14 @@ Both files are in the [latest release](https://github.com/Kracht/kracht-vibe/rel
 - **KICK** – a full kick designer: body sweep with curve and zap, amp with wall and gate, click, drive through four
   shapers at 4× oversampling (two Kaiser half-bands down), a clean sub tail on the body's phase, low cut, tone, level.
   All 30 values are DAW parameters. Seven presets: **EXHALE** (long, broken, swinging – 340 → 47 Hz, tube drive
-  26 dB, long tail), KRACHT, PSY, HOUSE, RUMBLE, ZAP, INDUSTRIAL. A new hit chokes the last over 4 ms.
+  26 dB, long tail), KRACHT, PSY, HOUSE, RUMBLE, ZAP, INDUSTRIAL (since 0.6.1 KRACHT and RUMBLE with more mids, so
+  they still speak on small speakers). A new hit chokes the last over 4 ms.
 - **RUMBLE** – the kick through a 2.6 s dark hall, LP 320 / HP 32, a soft clipper, two low-passes at TONE, ducked by
   the kick (2 ms attack, release in beats). The hall is an FFT convolution baked per kick, so every hit plays a ready
-  stereo rumble.
+  stereo rumble. Its phase is turned at every bake so that it runs with the kick it was made from, on the beat's
+  harmonics – the tempo, the duck and TONE taken in (baked again when one of them moves): a noise hall would otherwise
+  stand against some kicks and take bass away (in 0.6.0 EXHALE at 150 bpm, the default). Since 0.6.1 the default level
+  0.6 is what 1.0 used to be.
 - **DRUMS** – closed hat (six squares and noise), open hat, clap (four bursts and a tail).
 - **SEQ** – 16 steps × 4 lanes, a pattern book per lane, swing; the DAW's song position while it plays, else its own
   tempo. Mutes and pattern changes land on the next bar.

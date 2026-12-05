@@ -5,6 +5,7 @@ demos/*
 !demos/live/
 demos/live/*
 !demos/live/HOW-TO-PLAY.md
+!demos/live/takes.py
 compile_flags.txt
 site/tools/
 site/
